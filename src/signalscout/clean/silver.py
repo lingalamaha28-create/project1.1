@@ -74,6 +74,27 @@ SELECT DISTINCT r.primaryid, upper(left(trim(r.pt),1)) || lower(substr(trim(r.pt
 FROM bronze_reac r SEMI JOIN silver_demo s USING (primaryid)
 WHERE nullif(trim(r.pt), '') IS NOT NULL;
 
+-- 3a (cont.): cross-caseid duplicates. The same patient is often reported by several
+-- manufacturers under different caseids. Fingerprint = age, sex, country, event date,
+-- sorted suspect-drug set and sorted PT set; keep the most recent report. Reports missing
+-- age, sex or a full event date are never merged (too many distinct patients look alike).
+CREATE OR REPLACE TABLE silver_dup_fingerprint AS
+WITH dr AS (SELECT primaryid, string_agg(DISTINCT clean_name, '|' ORDER BY clean_name) ds
+            FROM silver_drug WHERE role_cod IN ('PS','SS') GROUP BY 1),
+     re AS (SELECT primaryid, string_agg(DISTINCT pt, '|' ORDER BY pt) ps FROM silver_reac GROUP BY 1),
+     fp AS (SELECT s.primaryid, s.fda_dt_date,
+                   md5(concat_ws('#', s.age_years, s.sex, s.occr_country, s.event_dt_date, dr.ds, re.ps)) fp
+            FROM silver_demo s JOIN dr USING (primaryid) JOIN re USING (primaryid)
+            -- only match when the fingerprint is specific enough to identify one patient
+            WHERE s.age_years IS NOT NULL AND s.sex IS NOT NULL AND s.event_dt_precision = 'day')
+SELECT primaryid, fp, ROW_NUMBER() OVER (PARTITION BY fp ORDER BY fda_dt_date DESC,
+       TRY_CAST(primaryid AS BIGINT) DESC) > 1 AS is_dup
+FROM fp;
+
+DELETE FROM silver_demo WHERE primaryid IN (SELECT primaryid FROM silver_dup_fingerprint WHERE is_dup);
+DELETE FROM silver_drug WHERE primaryid IN (SELECT primaryid FROM silver_dup_fingerprint WHERE is_dup);
+DELETE FROM silver_reac WHERE primaryid IN (SELECT primaryid FROM silver_dup_fingerprint WHERE is_dup);
+
 CREATE OR REPLACE TABLE silver_outc AS
 SELECT DISTINCT o.primaryid, upper(trim(o.outc_cod)) AS outc_cod
 FROM bronze_outc o SEMI JOIN silver_demo s USING (primaryid);
@@ -94,6 +115,8 @@ def run() -> None:
     con = duckdb.connect(str(db_path()))
     for stmt in [s for s in SQL.split(";\n") if s.strip()]:
         con.execute(stmt)
+    n_dup = con.execute("SELECT COUNT(*) FROM silver_dup_fingerprint WHERE is_dup").fetchone()[0]
+    log.info(f"fingerprint duplicates removed={n_dup}")
     for t in ["silver_demo", "silver_drug", "silver_reac", "silver_outc", "silver_indi", "silver_ther"]:
         log.info(f"{t} rows={con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]}")
     con.close()

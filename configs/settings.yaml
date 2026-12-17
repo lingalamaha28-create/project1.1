@@ -22,6 +22,12 @@ drug_map:
 
 signals:
   min_cases: 3
+  # Mega-reports (one patient's whole drug history filed as suspect, with dozens of PTs,
+  # re-sent by many manufacturers) create hundreds of fake pairs. Excluded and logged in
+  # gold_excluded_reports.
+  max_suspect_drugs: 15
+  cluster_min_suspect_drugs: 6
+  cluster_min_pts: 20
   evans: {prr: 2.0, chi2: 4.0}
   ror_lo: 1.0
   ic025: 0.0
@@ -33,3 +39,13 @@ llm:
   model: TBD
   temperature: 0
   prompt_version: v1
+
+prioritize:
+  top_n: 50                 # signals sent to the agent per run
+  candidate_pool: 2000      # strongest signals screened for label novelty
+  min_cases: 5
+  # administrative / product-quality PTs are not clinical safety signals
+  non_clinical_pt_regex: "(?i)(off label|unapproved indication|product |drug ineffective|no adverse event|drug dose omission|wrong technique|incorrect dose|device |injection site|treatment noncompliance|therapy interrupted|therapy cessation|inappropriate schedule|intercepted|expired product|medication error|accidental|underdose|overdose|drug interaction|exposure|prescribed|dispensing|transcription|unevaluable event|condition aggravated|disease progression|death|illness|malaise|general physical health deterioration|hospitali|surgery|insurance|patient)"
+  # intentional overdose / poisoning context: real but usually not a new pharmacological signal
+  poisoning_pt_regex: "(?i)(completed suicide|intentional self-injury|intentional overdose|toxicity to various agents|poisoning|victim of homicide|drug level increased|without a prescription|drug abuse|drug dependence|multi-organ disorder|cardiac arrest|respiratory arrest)"
+  poisoning_penalty: 0.3

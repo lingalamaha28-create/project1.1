@@ -3,18 +3,32 @@ from __future__ import annotations
 
 import duckdb
 
-from signalscout.config import db_path, get_logger
+from signalscout.config import db_path, get_logger, settings
 
 log = get_logger(__name__)
 
 SQL = """
+-- reports listing an implausible number of suspect drugs (e.g. one patient's full drug
+-- history filed as suspect by every manufacturer) swamp disproportionality; exclude them
+-- and keep the list for audit.
+CREATE OR REPLACE TABLE gold_excluded_reports AS
+WITH nd AS (SELECT primaryid, COUNT(DISTINCT clean_name) n_suspect FROM silver_drug
+            WHERE role_cod IN ('PS','SS') GROUP BY 1),
+     np AS (SELECT primaryid, COUNT(*) n_pt FROM silver_reac GROUP BY 1)
+SELECT primaryid, n_suspect, n_pt,
+       CASE WHEN n_suspect > {max_suspect} THEN 'too_many_suspect_drugs'
+            ELSE 'polypharmacy_polysymptom_cluster' END AS reason
+FROM nd JOIN np USING (primaryid)
+WHERE n_suspect > {max_suspect} OR (n_suspect >= {cluster_drugs} AND n_pt >= {cluster_pts});
+
 CREATE OR REPLACE TABLE gold_case_drug_event AS
 SELECT DISTINCT d.primaryid, m.ingredient, r.pt, dm.src_quarter, dm.lawyer_flag
 FROM silver_drug d
 JOIN drug_map m ON m.raw_name = d.clean_name
 JOIN silver_reac r USING (primaryid)
 JOIN silver_demo dm USING (primaryid)
-WHERE d.role_cod IN ('PS','SS') AND m.ingredient IS NOT NULL;
+WHERE d.role_cod IN ('PS','SS') AND m.ingredient IS NOT NULL
+  AND d.primaryid NOT IN (SELECT primaryid FROM gold_excluded_reports);
 
 CREATE OR REPLACE TABLE gold_case_outcome AS
 SELECT s.primaryid,
@@ -64,9 +78,13 @@ FROM pair p JOIN drug_tot USING (q, ingredient) JOIN event_tot USING (q, pt) JOI
 
 def run() -> None:
     con = duckdb.connect(str(db_path()))
-    for stmt in [s for s in SQL.split(";\n") if s.strip()]:
+    cfg = settings()["signals"]
+    sql = (SQL.replace("{max_suspect}", str(int(cfg["max_suspect_drugs"])))
+              .replace("{cluster_drugs}", str(int(cfg["cluster_min_suspect_drugs"])))
+              .replace("{cluster_pts}", str(int(cfg["cluster_min_pts"]))))
+    for stmt in [s for s in sql.split(";\n") if s.strip()]:
         con.execute(stmt)
-    for t in ["gold_case_drug_event", "gold_case_outcome", "gold_case_features",
+    for t in ["gold_excluded_reports", "gold_case_drug_event", "gold_case_outcome", "gold_case_features",
               "gold_contingency_by_quarter"]:
         log.info(f"{t} rows={con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]}")
     con.close()

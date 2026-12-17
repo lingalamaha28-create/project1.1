@@ -38,7 +38,7 @@ _fda = _Bucket(4)
 def _get(url: str, bucket: _Bucket, **params) -> requests.Response:
     bucket.wait()
     r = requests.get(url, params=params, timeout=30)
-    if r.status_code == 404:          # openFDA returns 404 for "no matches"
+    if r.status_code in (400, 404):   # openFDA: 404 = no matches, 400 = unsupported query
         return r
     r.raise_for_status()
     return r
@@ -48,13 +48,17 @@ def _get(url: str, bucket: _Bucket, **params) -> requests.Response:
 def fetch_label(ingredient: str) -> dict | None:
     """Most recent SPL label for an ingredient. Returns set_id, effective_time and sections."""
     def go():
-        params = {"search": f'openfda.substance_name.exact:"{ingredient}" OR '
-                            f'openfda.generic_name.exact:"{ingredient}"',
-                  "sort": "effective_time:desc", "limit": 1}
+        parts = [p.strip().replace('"', "") for p in ingredient.split(";") if p.strip()]
+        if len(parts) == 1:
+            search = (f'openfda.substance_name.exact:"{parts[0]}" OR '
+                      f'openfda.generic_name.exact:"{parts[0]}"')
+        else:   # combination product: every ingredient must be on the label
+            search = " AND ".join(f'openfda.substance_name:"{p}"' for p in parts)
+        params = {"search": search, "sort": "effective_time:desc", "limit": 1}
         if key := os.environ.get("OPENFDA_API_KEY"):
             params["api_key"] = key
         r = _get(LABEL_URL, _fda, **params)
-        if r.status_code == 404 or not r.json().get("results"):
+        if r.status_code in (400, 404) or not r.json().get("results"):
             return None
         res = r.json()["results"][0]
         return {"set_id": res.get("set_id"), "effective_time": res.get("effective_time"),
@@ -121,8 +125,8 @@ def literature_queries(drug: str, pt: str, brand: str | None = None) -> list[str
     """Primary query from the design doc, then progressively broader fallbacks."""
     d = drug.split(";")[0].strip().lower()
     p = pt.lower()
-    qs = [f'"{d}"[tiab] AND ("{p}"[tiab] OR "{p}"[MeSH Terms]) AND '
-          f'(adverse OR toxicity OR "case report")',
+    qs = [(f'"{d}"[tiab] AND ("{p}"[tiab] OR "{p}"[MeSH Terms]) AND '
+          f'(adverse OR toxicity OR "case report")'),
           f'"{d}"[tiab] AND "{p}"[tiab]']
     if brand:
         qs.append(f'("{d}"[tiab] OR "{brand.lower()}"[tiab]) AND {p.split()[0]}[tiab]')

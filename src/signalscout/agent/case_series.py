@@ -24,14 +24,14 @@ def case_series(con: duckdb.DuckDBPyConnection, ingredient: str, pt: str) -> dic
     keys = ["n_cases", "pct_serious", "pct_fatal", "median_age", "pct_female", "median_tto_days",
             "n_with_tto", "n_dechal_pos", "n_rechal_pos"]
     out = {k: (float(v) if v is not None and not isinstance(v, int) else v) for k, v in zip(keys, row)}
-    out["top_countries"] = [dict(country=c, n=n) for c, n in con.execute(base + """
+    out["top_countries"] = [{"country": c, "n": n} for c, n in con.execute(base + """
         SELECT f.country, COUNT(*) n FROM cases JOIN gold_case_features f USING (primaryid)
         WHERE f.ingredient = $ing AND f.country IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5""", p).fetchall()]
-    out["top_co_drugs"] = [dict(ingredient=i, n=n) for i, n in con.execute(base + """
+    out["top_co_drugs"] = [{"ingredient": i, "n": n} for i, n in con.execute(base + """
         SELECT g.ingredient, COUNT(DISTINCT g.primaryid) n FROM cases
         JOIN gold_case_drug_event g USING (primaryid)
         WHERE g.ingredient <> $ing AND g.pt = $pt GROUP BY 1 ORDER BY 2 DESC LIMIT 5""", p).fetchall()]
-    out["by_quarter"] = [dict(quarter=q, n=n) for q, n in con.execute(base + """
+    out["by_quarter"] = [{"quarter": q, "n": n} for q, n in con.execute(base + """
         SELECT d.src_quarter, COUNT(*) FROM cases JOIN silver_demo d USING (primaryid)
         GROUP BY 1 ORDER BY 1""", p).fetchall()]
     return out
