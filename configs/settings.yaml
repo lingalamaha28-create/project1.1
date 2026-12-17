@@ -1,0 +1,35 @@
+# SignalScout run configuration. Nothing in src/ hard-codes these values.
+data_dir: data
+db_path: data/signalscout.duckdb
+
+faers:
+  index_url: https://fis.fda.gov/extensions/FPD-QDE-FAERS/FPD-QDE-FAERS.html
+  quarters: [2025Q4, 2026Q1, 2026Q2, 2026Q3]   # thin slice: widen to 12-16 later
+  key_columns:
+    DEMO: [primaryid, caseid, caseversion, fda_dt]
+    DRUG: [primaryid, drug_seq, role_cod, drugname]
+    REAC: [primaryid, pt]
+    OUTC: [primaryid, outc_cod]
+    THER: [primaryid, dsg_drug_seq]
+    INDI: [primaryid, indi_pt]
+    RPSR: [primaryid, rpsr_cod]
+  row_drop_alert: 0.5      # fail if a table shrinks >50% vs previous quarter
+
+drug_map:
+  top_n_names: 15000        # distinct cleaned names sent to RxNav
+  rxnav_rps: 15             # requests per second
+  combination_rule: keep    # "keep" combos as their own entity (documented choice)
+
+signals:
+  min_cases: 3
+  evans: {prr: 2.0, chi2: 4.0}
+  ror_lo: 1.0
+  ic025: 0.0
+  min_methods: 2            # flag when >= 2 of 3 methods agree
+  lawyer_share_max: 0.30
+
+llm:
+  provider: TBD
+  model: TBD
+  temperature: 0
+  prompt_version: v1
