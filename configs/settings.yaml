@@ -35,10 +35,17 @@ signals:
   lawyer_share_max: 0.30
 
 llm:
-  provider: TBD
-  model: TBD
+  provider: ollama          # free local model; see README "Running the agent"
+  model: qwen2.5:7b         # any Ollama model with JSON output works (llama3.1:8b, qwen2.5:3b ...)
+  host: null                # default http://localhost:11434, or set OLLAMA_HOST
+  num_ctx: 8192
   temperature: 0
   prompt_version: v1
+
+agent:
+  max_abstracts: 6          # abstracts triaged per signal
+  max_label_chunks: 6       # label passages shown to the label checker
+  max_memo_retries: 2
 
 prioritize:
   top_n: 50                 # signals sent to the agent per run

@@ -42,7 +42,8 @@ def allowed_numbers(*dicts) -> set[float]:
 
 
 def verify_memo(memo: str, evidence: list[dict], sources: dict[str, str],
-                facts: list[dict], ignore_sections: tuple[str, ...] = ("References",)) -> list[str]:
+                facts: list[dict], ignore_sections: tuple[str, ...] = ("References",),
+                extra_ids: set[str] | None = None) -> list[str]:
     """Return a list of issues; empty means the memo passed.
 
     evidence: [{source_type, source_id, quote, stance}]
@@ -50,7 +51,9 @@ def verify_memo(memo: str, evidence: list[dict], sources: dict[str, str],
     facts:    dicts whose numbers the memo may cite (stats, case series)
     """
     issues = []
-    known = {e["source_id"] for e in evidence} | {"stats", "case_series"}
+    # extra_ids: sources that were retrieved but yielded no quote (e.g. a label checked and
+    # found NOT to list the event: citing it for "unlisted" is legitimate)
+    known = {e["source_id"] for e in evidence} | {"stats", "case_series"} | (extra_ids or set())
     for kind, sid in TAG_RE.findall(memo):
         if sid not in known:
             issues.append(f"citation [{kind}:{sid}] is not in the collected evidence")
