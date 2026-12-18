@@ -5,8 +5,8 @@ from signalscout import config
 
 
 def test_app_pages_render(pipeline_env):
-    from tests.test_pipeline import test_end_to_end
     from signalscout.stats import prioritize
+    from tests.test_pipeline import test_end_to_end
     test_end_to_end(pipeline_env)
     import signalscout.agent.sources as src
     src.fetch_label = lambda d: None           # offline

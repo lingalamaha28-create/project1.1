@@ -29,7 +29,7 @@ def fake_llm(first_memo_bad: bool):
         calls["memo"] += 1
         a = user.split("Cases (a): ")[1].split("\n")[0]
         if first_memo_bad and calls["memo"] == 1:
-            return f"## Signal summary\nThere were 99999 cases [PMID:123]."   # wrong number, fake PMID
+            return "## Signal summary\nThere were 99999 cases [PMID:123]."   # wrong number, fake PMID
         return (f"## Signal summary\nDrugX shows {a} reports of pancreatitis [FAERS:stats]. "
                 "A case report describes \"We describe acute pancreatitis after starting DrugX.\" [PMID:40000001]\n"
                 "## Label status\nNot described in the label [LABEL:abc-123].")

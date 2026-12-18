@@ -207,7 +207,7 @@ def make_nodes(llm: LLM, con: duckdb.DuckDBPyConnection):
                              [s.stats, s.case_series or {}, s.assessment or {}],
                              extra_ids={s.label["set_id"]} if s.label else set())
         if issues:
-            log.info(f"{s.drug}/{s.pt} verifier issues={len(issues)} retry={s.retries}")
+            log.info(f"{s.drug}/{s.pt} verifier issues={len(issues)} retry={s.retries} first={issues[:3]}")
         done = not issues
         out_of_retries = s.retries >= acfg["max_memo_retries"]
         return {"verifier_issues": issues, "verified": done,

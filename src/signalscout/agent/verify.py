@@ -11,6 +11,7 @@ import re
 TAG_RE = re.compile(r"\[(PMID|LABEL|FAERS):([^\]\s]+)\]")
 NUM_RE = re.compile(r"(?<![\w.:-])-?\d+(?:,\d{3})*(?:\.\d+)?(?![\w:])")
 _WS = re.compile(r"\s+")
+QUOTE_RE = re.compile(r"[\"“]([^\"”]{8,}?)[\"”]")
 
 
 def _norm(s: str) -> str:
@@ -67,6 +68,16 @@ def verify_memo(memo: str, evidence: list[dict], sources: dict[str, str],
     for sec in ignore_sections:   # PMIDs/years in the reference list are not statistics
         body = re.split(rf"^#+\s*{sec}\b", body, flags=re.MULTILINE)[0]
     body = TAG_RE.sub("", body)
+    # Quoted text: it must appear verbatim in a retrieved source. Numbers inside a verified quote
+    # belong to that source (e.g. a paper's own ROR), so they are exempt from the stats check.
+    all_src = " || ".join(_norm(t) for t in sources.values())
+    for qt in QUOTE_RE.findall(body):
+        if len(qt.split()) < 4:
+            continue                       # short phrases in quotes are emphasis, not citations
+        if _norm(qt.rstrip(".")) in all_src:
+            body = body.replace(qt, " ")
+        else:
+            issues.append(f"quoted text not found verbatim in any source: {qt[:80]!r}")
     ok = allowed_numbers(*facts)
     for m in NUM_RE.findall(body):
         v = float(m.replace(",", ""))

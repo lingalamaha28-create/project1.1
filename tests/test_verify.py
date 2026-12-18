@@ -18,3 +18,16 @@ def test_catches_fake_citation_quote_and_number():
     assert any("555" in i for i in issues)
     assert any("999" in i for i in issues)
     assert any("57" in i for i in issues)
+
+
+def test_numbers_inside_verified_quotes_are_allowed():
+    src = {"777": "A prior study found ROR 94.45 for this event in 355 reports."}
+    ev = [{"source_type": "pubmed", "source_id": "777", "quote": "found ROR 94.45 for this event", "stance": "supports"}]
+    memo = 'Literature: "A prior study found ROR 94.45 for this event in 355 reports." [PMID:777]'
+    assert verify_memo(memo, ev, src, FACTS) == []
+
+
+def test_invented_quote_is_caught():
+    memo = 'One paper said "semaglutide definitely causes blindness in most patients" [PMID:123].'
+    issues = verify_memo(memo, EV, SRC, FACTS)
+    assert any("not found verbatim" in i for i in issues)
