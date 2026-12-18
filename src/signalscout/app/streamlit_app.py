@@ -7,7 +7,6 @@ audit_signal_decisions together with the memo, model and prompt versions it was 
 """
 from __future__ import annotations
 
-import ast
 import datetime as dt
 import json
 import re
@@ -42,7 +41,7 @@ def board() -> pd.DataFrame:
               LEFT JOIN (SELECT * FROM audit_signal_decisions QUALIFY ROW_NUMBER() OVER
                          (PARTITION BY ingredient, pt ORDER BY decided_at DESC) = 1) d USING (ingredient, pt)
               ORDER BY p.rank""")
-    df["trend"] = df.ic025_trend.map(lambda s: [x if x is not None else 0 for x in ast.literal_eval(s)]
+    df["trend"] = df.ic025_trend.map(lambda s: [x if x is not None else 0 for x in json.loads(s)]
                                      if isinstance(s, str) else [])
     return df
 

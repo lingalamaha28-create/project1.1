@@ -6,6 +6,7 @@ cases are left for the agent's LLM label check.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import duckdb
@@ -60,7 +61,10 @@ def run() -> pd.DataFrame:
                        + 0.20 * sig.novelty + 0.15 * sig.trend + 0.15 * sig.strength - pen)
     sig = sig.sort_values("priority", ascending=False).reset_index(drop=True)
     sig["rank"] = np.arange(1, len(sig) + 1)
-    keep = sig.drop(columns=["ic025_trend"]).assign(ic025_trend=sig.ic025_trend.astype(str))
+    def _trend_json(t):
+        vals = [] if t is None else list(t)
+        return json.dumps([None if v is None or pd.isna(v) else round(float(v), 3) for v in vals])
+    keep = sig.drop(columns=["ic025_trend"]).assign(ic025_trend=sig.ic025_trend.map(_trend_json))
     con.register("p_df", keep)
     con.execute("CREATE OR REPLACE TABLE gold_signal_priority AS SELECT * FROM p_df")
     log.info(f"prioritized {len(sig)} signals; top {top_n} go to the agent; IME terms={len(ime)}")

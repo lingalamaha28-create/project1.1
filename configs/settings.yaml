@@ -40,7 +40,7 @@ llm:
   host: null                # default http://localhost:11434, or set OLLAMA_HOST
   num_ctx: 8192
   temperature: 0
-  prompt_version: v1
+  prompt_version: v2
 
 agent:
   max_abstracts: 6          # abstracts triaged per signal

@@ -49,9 +49,37 @@ Quarters, thresholds and model settings live in `configs/settings.yaml`. Nothing
 | Silver | ✅ | case dedup (latest caseversion), FDA-deleted cases removed, age/sex/date cleaning with date precision, lawyer-report flag |
 | Drug normalization | ✅ | prod_ai first, strength/form stripped, RxNav exact then approximate match, cached |
 | Gold + statistics | ✅ | counts cases not rows; PRR+χ², ROR+95% CI, IC025; cumulative per-quarter trend |
-| Evidence agent | 🚧 | label + PubMed fetchers and case series done; LLM nodes next |
-| Review UI + audit log | ⏳ | |
+| Evidence agent (LangGraph) | ✅ | label check (retrieval over label passages + LLM), PubMed search with query broadening, parallel abstract triage, SQL case series, Bradford Hill assessment, memo writer, verifier retry loop |
+| Review UI + audit log | ✅ | Streamlit: signal board, signal detail (IC trend, memo with clickable PMIDs, evidence, verifier), reviewer decision → `audit_signal_decisions` |
 | Evaluation + MLflow | ⏳ | |
+
+## The AI part: an evidence agent you can audit
+
+Each prioritized signal goes through a LangGraph state machine:
+
+| Node | What it does | LLM? |
+|---|---|---|
+| `label_check` | Retrieves the most relevant passages of the FDA label (openFDA) and decides listed / unlisted / unclear, quoting the exact sentence | ✅ structured JSON |
+| `literature_search` | PubMed E-utilities query, broadened automatically when there are no hits | – |
+| `abstract_triage` | Labels each abstract supports / refutes / irrelevant with a verbatim quote and study type (run in parallel) | ✅ structured JSON |
+| `case_series` | Age, sex, time-to-onset, % serious/fatal, dechallenge/rechallenge, co-reported drugs | – (SQL) |
+| `assess` | Bradford Hill-style assessment → verdict, confidence, cited reasons | ✅ structured JSON |
+| `write_memo` | Signal assessment memo modelled on EMA GVP Module IX | ✅ |
+| `verify` | Every citation must exist in the retrieved evidence, every quote must appear verbatim in the source, every number must match the SQL statistics. Failures go back to `write_memo` (max 2 retries), then "needs human fix" | – (code) |
+
+**Design rule:** numbers come from SQL, judgement and prose come from the LLM, and code checks
+that the prose only uses those numbers and only cites evidence that was actually retrieved.
+LLM calls are temperature 0, schema-constrained, prompt-versioned (`prompts/*.v1.md`), cached by
+input hash, and logged with tokens and latency. The model is pluggable; the default is a **free
+local model** (Qwen 2.5 7B via Ollama), so the whole project costs nothing to run.
+
+### Running the agent
+
+```bash
+ollama pull qwen2.5:7b                      # https://ollama.com (Windows/macOS/Linux)
+python -m signalscout.agent.run --top 5     # or --pair "SEMAGLUTIDE|Optic ischaemic neuropathy"
+streamlit run src/signalscout/app/streamlit_app.py
+```
 
 ## Design decisions
 
